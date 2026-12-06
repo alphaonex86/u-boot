@@ -6,6 +6,8 @@
 / {
 	model = "HSGQ X100DG";
 	compatible = "hsgq,x100dg", "realtek,rtl9601d";
+	/* CPU, DRAM and LX MHz, as the stock preloader's banner prints them */
+	realtek,boot-clocks-mhz = <300 325 200>;
 
 	memory@0 {
 		device_type = "memory";

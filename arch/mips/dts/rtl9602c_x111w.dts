@@ -6,6 +6,8 @@
 / {
 	model = "HSGQ X111W";
 	compatible = "hsgq,x111w", "realtek,rtl9602c";
+	/* CPU, DRAM and LX MHz, as the stock preloader's banner prints them */
+	realtek,boot-clocks-mhz = <625 500 200>;
 
 	memory@0 {
 		device_type = "memory";

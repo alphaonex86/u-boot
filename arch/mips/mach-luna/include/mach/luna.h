@@ -14,6 +14,11 @@
 #define LUNA_WDT_RESET_WORD	0x80400000
 
 #define LUNA_BOOTREC_MAGIC	0x4c425231	/* "LBR1" */
+/* Beside the record, kept out of its reset: the preloader's clock words (a0 at entry -> 4 x u16 MHz: CPU, DRAM, LX, 4th) */
+#define LUNA_BOOTREC_CLK	0x40
+#define LUNA_CLK_MAGIC		0x434c4b31	/* "CLK1" */
+/* Enable, scale 0, phase-1 8 ticks: a 1.3 s reset, the diagnosis' watchdog test */
+#define LUNA_WDT_TEST_WORD	0x81c00000
 
 #ifndef __ASSEMBLY__
 #include <linux/types.h>
@@ -26,6 +31,7 @@ enum luna_stage {
 	LUNA_STAGE_CONSOLE,	/* autoboot / prompt */
 	LUNA_STAGE_KERNEL,	/* handed to the OS */
 	LUNA_STAGE_EXCEPTION,
+	LUNA_STAGE_WDT_TEST,	/* waiting for the watchdog to reset the chip */
 	LUNA_STAGE_COUNT
 };
 
@@ -35,6 +41,9 @@ enum luna_stage {
 #define LUNA_FAIL_KERNEL0	BIT(2)
 #define LUNA_FAIL_KERNEL1	BIT(3)
 #define LUNA_FAIL_TIMER		BIT(4)
+#define LUNA_FAIL_FLASH_READ	BIT(5)
+#define LUNA_FAIL_CLOCK		BIT(6)
+#define LUNA_FAIL_WDT		BIT(7)
 
 struct luna_bootrec {
 	u32 magic;

@@ -136,6 +136,22 @@ reset:
 	li	t0, LUNA_KSEG1(LUNA_WDT_CTRL)
 	li	t1, LUNA_WDT_MAX_WORD
 	sw	t1, 0(t0)
+	/* Keep the preloader's clock words when a0 is an aligned KSEG0/1 pointer (a chain-load passes argc) */
+	li	t3, LUNA_KSEG1(CONFIG_LUNA_BOOTREC_ADDR + LUNA_BOOTREC_CLK)
+	sw	zero, 0(t3)
+	srl	t0, a0, 30
+	li	t1, 2
+	bne	t0, t1, 1f
+	 andi	t0, a0, 3
+	bnez	t0, 1f
+	 nop
+	lw	t1, 0(a0)
+	lw	t2, 4(a0)
+	sw	t1, 4(t3)
+	sw	t2, 8(t3)
+	li	t1, LUNA_CLK_MAGIC
+	sw	t1, 0(t3)
+1:
 #endif
 	/* R3000-style CP0: no Count/Compare, EBASE, Config1 or Watch; one core */
 	li	t0, ST0_BEV
