@@ -56,9 +56,29 @@ struct luna_bootrec {
 	u32 crc;		/* crc32 over every field above */
 };
 
+#define CCTL_D_WBINV	0x200
+#define CCTL_ALL	0x202	/* D write-back-invalidate and I invalidate */
+
+/* Whole-cache operation through CP0 $20: armed by a zero write, then the operation, as the stock firmware does */
+#define cctl(op)						\
+	__asm__ __volatile__(					\
+		"	.set	push		\n"		\
+		"	.set	noreorder	\n"		\
+		"	mtc0	$0, $20		\n"		\
+		"	li	$8, %0		\n"		\
+		"	mtc0	$8, $20		\n"		\
+		"	.set	pop		\n"		\
+		: : "i" (op) : "$8", "memory")
+
+static inline void __noreturn luna_reset_chip(void)
+{
+	*(volatile u32 *)LUNA_KSEG1(LUNA_WDT_CTRL) = LUNA_WDT_RESET_WORD;
+	for (;;)
+		;
+}
+
 void luna_stage(enum luna_stage stage);
 void luna_note_exception(u32 cause, u32 epc, u32 badvaddr, u32 ra);
-void __noreturn luna_reset_chip(void);
 #endif
 
 #endif

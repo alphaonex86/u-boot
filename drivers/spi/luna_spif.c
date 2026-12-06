@@ -1,72 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0+
-/*
- * Realtek Luna (RTL960x) SPI-F controller, programmed I/O. SFCSR +0x08:
- * bit 31/30 chip select 0/1 (active low), [29:28] bytes per SFDR access - 1,
- * bit 27 ready, [26:25] I/O width, bit 11/10 chip select status, bit 4 idle.
- * SFDR +0x0c carries data MSB first. Single I/O, one byte per access.
- */
+/* Realtek Luna (RTL960x) SPI-F controller, programmed I/O: the register facts are in mach/luna_spif.h. */
 #include <dm.h>
 #include <spi.h>
-#include <time.h>
-#include <asm/io.h>
-#include <linux/delay.h>
-
-#define SFCSR		0x08
-#define SFCSR_CSB0	BIT(31)
-#define SFCSR_CSB1	BIT(30)
-#define SFCSR_LEN	GENMASK(29, 28)
-#define SFCSR_RDY	BIT(27)
-#define SFCSR_IO_WIDTH	GENMASK(26, 25)
-#define SFCSR_CSB0_STS	BIT(11)
-#define SFCSR_CSB1_STS	BIT(10)
-#define SFCSR_IDLE	BIT(4)
-#define SFDR		0x0c
-#define TIMEOUT_MS	20
+#include <mach/luna_spif.h>
 
 struct luna_spif_priv {
 	void __iomem *regs;
 };
-
-static int wait_bits(struct luna_spif_priv *priv, u32 bits, bool set)
-{
-	ulong start = get_timer(0);
-
-	for (;;) {
-		u32 v = readl(priv->regs + SFCSR) & bits;
-
-		if (set ? v == bits : v != bits)
-			return 0;
-		if (get_timer(start) > TIMEOUT_MS) {
-			log_err("SPI-F: SFCSR 0x%08x never %s 0x%08x\n",
-				readl(priv->regs + SFCSR), set ? "had" : "left", bits);
-			return -ETIMEDOUT;
-		}
-	}
-}
-
-static int cs_release(struct luna_spif_priv *priv)
-{
-	u32 v = readl(priv->regs + SFCSR);
-
-	writel(v & ~(SFCSR_CSB0 | SFCSR_CSB1), priv->regs + SFCSR);
-	ndelay(200);
-	writel(v | SFCSR_CSB0 | SFCSR_CSB1, priv->regs + SFCSR);
-	ndelay(200);
-	return wait_bits(priv, SFCSR_CSB0_STS | SFCSR_CSB1_STS | SFCSR_RDY | SFCSR_IDLE, true);
-}
-
-static int cs_assert(struct luna_spif_priv *priv)
-{
-	int ret = wait_bits(priv, SFCSR_RDY | SFCSR_IDLE, true);
-
-	if (!ret)
-		ret = cs_release(priv);
-	if (ret)
-		return ret;
-	writel(readl(priv->regs + SFCSR) & ~(SFCSR_CSB0 | SFCSR_LEN | SFCSR_IO_WIDTH),
-	       priv->regs + SFCSR);
-	return wait_bits(priv, SFCSR_CSB0_STS | SFCSR_CSB1_STS, false);
-}
 
 static int luna_spif_xfer(struct udevice *dev, unsigned int bitlen,
 			  const void *dout, void *din, unsigned long flags)
@@ -80,17 +20,11 @@ static int luna_spif_xfer(struct udevice *dev, unsigned int bitlen,
 	if (bitlen % 8 || (dout && din))
 		return log_msg_ret("half-duplex bytes only", -EINVAL);
 	if (flags & SPI_XFER_BEGIN)
-		ret = cs_assert(priv);
-	for (i = 0; !ret && i < bitlen / 8; i++) {
-		if (out) {
-			writel((u32)out[i] << 24, priv->regs + SFDR);
-		} else {
-			in[i] = readl(priv->regs + SFDR) >> 24;
-		}
-		ret = wait_bits(priv, SFCSR_RDY | SFCSR_IDLE, true);
-	}
+		ret = luna_spif_cs_assert(priv->regs);
+	for (i = 0; !ret && i < bitlen / 8; i++)
+		ret = luna_spif_byte(priv->regs, out ? out + i : NULL, in ? in + i : NULL);
 	if (ret || (flags & SPI_XFER_END)) {
-		int rel = cs_release(priv);
+		int rel = luna_spif_cs_release(priv->regs);
 
 		ret = ret ? ret : rel;
 	}

@@ -13,6 +13,12 @@
 #include <system-constants.h>
 #ifdef CONFIG_ARCH_LUNA
 #include <mach/luna.h>
+#ifdef CONFIG_XPL_BUILD
+#include <mach/luna_spl.h>
+/* The SPL's stack and global data sit in the on-chip SRAM, under its record */
+#undef SYS_INIT_SP_ADDR
+#define SYS_INIT_SP_ADDR	LUNA_SPL_REC
+#endif
 #endif
 
 #ifdef CONFIG_32BIT
@@ -82,6 +88,14 @@ ENTRY(_start)
 	b	reset
 	 nop
 
+#if defined(CONFIG_ARCH_LUNA) && defined(CONFIG_XPL_BUILD)
+	/* The RLX's boot exception vector (Status.BEV) when this image is the flash's reset code */
+	.org 0x180
+	la	k0, luna_exc_entry
+	jr	k0
+	 nop
+#endif
+
 #if defined(CONFIG_MIPS_INSERT_BOOT_CONFIG)
 	/*
 	 * Store some board-specific boot configuration. This is used by some
@@ -128,7 +142,42 @@ ENTRY(_start)
 
 reset:
 #ifdef CONFIG_CPU_RLX
-#ifdef CONFIG_LUNA_DIAG
+#if defined(CONFIG_ARCH_LUNA) && defined(CONFIG_XPL_BUILD)
+	/* Watchdog first: a hang from here on resets into the next rung */
+	li	t0, LUNA_KSEG1(LUNA_WDT_CNT)
+	li	t1, LUNA_WDT_KICK
+	sw	t1, 0(t0)
+	li	t0, LUNA_KSEG1(LUNA_WDT_CTRL)
+	li	t1, LUNA_SPL_WDT_WORD
+	sw	t1, 0(t0)
+	/* Map the on-chip SRAM at 0x1f000000, its size code as the chip reports it, as the stock boot loader does */
+	li	t0, LUNA_KSEG1(LUNA_SRAM_SEG0)
+	lw	t1, 4(t0)
+	li	t2, LUNA_SRAM_MAP
+	li	t3, LUNA_KSEG1(LUNA_SRAM_UNMAP)
+	sw	t2, 0(t3)
+	sw	t1, 4(t3)
+	sw	t2, 0(t0)
+	/* Run from the SRAM: copy this image to its link address unless it already runs there (a chain-load) */
+	bal	1f
+	 nop
+1:	PTR_LA	t1, 1b
+	subu	t0, ra, t1
+	beqz	t0, 3f
+	 nop
+	PTR_LA	t2, _start
+	PTR_LA	t3, __image_copy_end
+	addu	t4, t2, t0
+2:	lw	t5, 0(t4)
+	sw	t5, 0(t2)
+	addiu	t2, 4
+	blt	t2, t3, 2b
+	 addiu	t4, 4
+	PTR_LA	t9, 3f
+	jr	t9
+	 nop
+3:
+#elif defined(CONFIG_LUNA_DIAG)
 	/* Watchdog first: a hang from here on resets into the next diagnosis */
 	li	t0, LUNA_KSEG1(LUNA_WDT_CNT)
 	li	t1, LUNA_WDT_KICK

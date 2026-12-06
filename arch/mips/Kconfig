@@ -182,6 +182,7 @@ config ARCH_LUNA
 	select OF_CONTROL
 	select SUPPORT_BIG_ENDIAN
 	select SUPPORTS_CPU_RLX
+	select SUPPORT_SPL
 	select SYS_MALLOC_BOOTPARAMS
 	select TIMER
 	help

@@ -28,7 +28,9 @@ DECLARE_GLOBAL_DATA_PTR;
 #define REC	((struct luna_bootrec *)LUNA_KSEG1(CONFIG_LUNA_BOOTREC_ADDR))
 #define CLK	((u32 *)LUNA_KSEG1(CONFIG_LUNA_BOOTREC_ADDR + LUNA_BOOTREC_CLK))
 #define REC_CRC_LEN	offsetof(struct luna_bootrec, crc)
-#define LOG_END		(CONFIG_LUNA_DIAG_LOG_OFFSET + CONFIG_LUNA_DIAG_LOG_SIZE)
+/* The SPL's attempt log owns the area's last 4 KiB */
+#define LOG_SIZE	(CONFIG_LUNA_DIAG_LOG_SIZE - (IS_ENABLED(CONFIG_LUNA_SPL_ATTEMPT_LOG) ? SZ_4K : 0))
+#define LOG_END		(CONFIG_LUNA_DIAG_LOG_OFFSET + LOG_SIZE)
 #define WDT_ARMED	"DIAG: watchdog: armed"
 #define WDT_MISSED	"DIAG: watchdog: did not reset"
 
@@ -122,7 +124,7 @@ static bool log_has(const char *what)
 /* The log region: what earlier boots of this image wrote, and where the next line goes. */
 static void log_open(void)
 {
-	u32 size = CONFIG_LUNA_DIAG_LOG_SIZE, used = size;
+	u32 size = LOG_SIZE, used = size;
 
 	log_text = malloc(size + 1);
 	if (!log_text || spi_flash_read(flash, CONFIG_LUNA_DIAG_LOG_OFFSET, size, log_text)) {

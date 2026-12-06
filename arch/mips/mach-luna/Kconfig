@@ -70,6 +70,24 @@ config LUNA_DIAG_LOG_SIZE
 	depends on LUNA_DIAG
 	default 0x10000
 
+config LUNA_SPL_PAYLOAD_OFFS
+	hex "Flash offset of U-Boot proper (an LZ4 legacy image) for the SPL"
+	depends on SPL
+	default 0x8000
+	help
+	  Where u-boot-with-spl.bin puts it: the SPL padded to SPL_PAD_TO.
+
+config LUNA_SPL_ATTEMPT_LOG
+	bool "The SPL appends its attempts to flash"
+	depends on SPL && LUNA_DIAG
+	default y
+	help
+	  Each boot event of the SPL (attempt started, step reached, failure,
+	  hand-off) is a 16-byte slot programmed without an erase in the last
+	  4 KiB of the diagnosis' log area, once the flash answered the board's
+	  JEDEC id. A reset that loses the on-chip SRAM record still advances
+	  the ladder: the record is rebuilt from these slots.
+
 source "board/realtek/luna/Kconfig"
 
 endif

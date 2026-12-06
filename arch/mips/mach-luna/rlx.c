@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0+
 /*
- * RLX "Taroko" core glue: whole-cache control through CP0 $20 (the core has
- * no index cache ops), R3000-style exception vectors, watchdog reset, DRAM.
+ * RLX "Taroko" core glue: R3000-style exception vectors, watchdog reset, DRAM.
  */
 #include <bootstage.h>
 #include <cpu_func.h>
@@ -13,53 +12,9 @@
 #include <asm/sections.h>
 #include <linux/string.h>
 #include <mach/luna.h>
+#include <mach/luna_spl.h>
 
 DECLARE_GLOBAL_DATA_PTR;
-
-#define CCTL_D_WBINV	0x200
-#define CCTL_ALL	0x202
-
-/* Armed by a zero write, then one operation, as the stock firmware does. */
-#define cctl(op)						\
-	__asm__ __volatile__(					\
-		"	.set	push		\n"		\
-		"	.set	noreorder	\n"		\
-		"	mtc0	$0, $20		\n"		\
-		"	li	$8, %0		\n"		\
-		"	mtc0	$8, $20		\n"		\
-		"	.set	pop		\n"		\
-		: : "i" (op) : "$8", "memory")
-
-/* Fixed geometry and whole-cache operations: there is nothing to probe. */
-void mips_cache_probe(void)
-{
-}
-
-void flush_cache(ulong start, ulong size)
-{
-	if (size)
-		cctl(CCTL_ALL);
-}
-
-void flush_dcache_range(ulong start, ulong stop)
-{
-	if (start != stop)
-		cctl(CCTL_D_WBINV);
-}
-
-/* No invalidate-only form: a write-back first is harmless for a buffer its owner flushed before the DMA. */
-void invalidate_dcache_range(ulong start, ulong stop)
-{
-	if (start != stop)
-		cctl(CCTL_D_WBINV);
-}
-
-void __noreturn luna_reset_chip(void)
-{
-	writel(LUNA_WDT_RESET_WORD, (void *)LUNA_KSEG1(LUNA_WDT_CTRL));
-	for (;;)
-		;
-}
 
 void _machine_restart(void)
 {
@@ -68,10 +23,20 @@ void _machine_restart(void)
 
 extern char luna_exc_vector[], luna_exc_vector_end[];
 
+/* Relocated: U-Boot proper ran from the SPL's DRAM setting, which a reset must no longer count against it */
+static void accept_spl(void)
+{
+	if (IS_ENABLED(CONFIG_SPL) && luna_spl_rec_valid() && luna_rec->state == LR_HANDED_OFF) {
+		luna_rec->state = LR_ACCEPTED;
+		luna_spl_seal();
+	}
+}
+
 int arch_initr_trap(void)
 {
 	ulong len = luna_exc_vector_end - luna_exc_vector;
 
+	accept_spl();
 	memcpy((void *)CKSEG0ADDR(0x000), luna_exc_vector, len);
 	memcpy((void *)CKSEG0ADDR(0x080), luna_exc_vector, len);
 	flush_cache(CKSEG0ADDR(0), 0x100);
@@ -97,9 +62,17 @@ void __noreturn luna_exception(u32 cause, u32 epc, u32 badvaddr, u32 ra)
 	luna_reset_chip();
 }
 
+/* The device tree's size, or less when the SPL accepted only part of it (an aliasing upper half) */
 int dram_init(void)
 {
-	return fdtdec_setup_mem_size_base();
+	int ret = fdtdec_setup_mem_size_base();
+
+	if (!ret && IS_ENABLED(CONFIG_SPL) && luna_spl_rec_valid() && luna_rec->state == LR_HANDED_OFF &&
+	    luna_rec->dram_bytes && luna_rec->dram_bytes < gd->ram_size) {
+		printf("DRAM: %u MiB as the SPL accepted it\n", luna_rec->dram_bytes >> 20);
+		gd->ram_size = luna_rec->dram_bytes;
+	}
+	return ret;
 }
 
 /* U-Boot addresses DRAM through KSEG0, like CFG_SYS_SDRAM_BASE: the device tree gives physical banks. */
