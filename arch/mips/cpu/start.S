@@ -11,6 +11,9 @@
 #include <asm/regdef.h>
 #include <asm/mipsregs.h>
 #include <system-constants.h>
+#ifdef CONFIG_ARCH_LUNA
+#include <mach/luna.h>
+#endif
 
 #ifdef CONFIG_32BIT
 # define STATUS_SET	0
@@ -124,6 +127,21 @@ ENTRY(_start)
 #endif
 
 reset:
+#ifdef CONFIG_CPU_RLX
+#ifdef CONFIG_LUNA_DIAG
+	/* Watchdog first: a hang from here on resets into the next diagnosis */
+	li	t0, LUNA_KSEG1(LUNA_WDT_CNT)
+	li	t1, LUNA_WDT_KICK
+	sw	t1, 0(t0)
+	li	t0, LUNA_KSEG1(LUNA_WDT_CTRL)
+	li	t1, LUNA_WDT_MAX_WORD
+	sw	t1, 0(t0)
+#endif
+	/* R3000-style CP0: no Count/Compare, EBASE, Config1 or Watch; one core */
+	li	t0, ST0_BEV
+	mtc0	t0, CP0_STATUS
+	mtc0	zero, CP0_CAUSE
+#else
 	mtc0	zero, CP0_COUNT	# clear cp0 count for most accurate boot timing
 #if __mips_isa_rev >= 6
 	mfc0	t0, CP0_CONFIG, 5
@@ -196,6 +214,7 @@ wr_done:
 
 	/* Clear timer interrupt (CP0_COUNT cleared on branch to 'reset') */
 	mtc0	zero, CP0_COMPARE
+#endif /* CONFIG_CPU_RLX */
 
 #ifdef CONFIG_MIPS_CACHE_DISABLE
 	/* Disable caches */

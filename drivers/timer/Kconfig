@@ -345,6 +345,13 @@ config STARFIVE_TIMER
 	  Select this to enable support for the timer found on
 	  Starfive SoC.
 
+config LUNA_TIMER
+	bool "Realtek Luna (RTL960x) timer support"
+	depends on TIMER && ARCH_LUNA
+	help
+	  The SoC timer/counter used as the time base on RTL960x ONUs, whose
+	  RLX core has no usable CP0 Count.
+
 config GOLDFISH_TIMER
 	bool "Goldfish Timer support"
 	depends on TIMER

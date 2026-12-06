@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: GPL-2.0+
+/dts-v1/;
+
+#include "luna.dtsi"
+
+/ {
+	model = "VSOL V2801RGW";
+	compatible = "vsol,v2801rgw", "realtek,rtl9602c";
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x00000000 0x02f00000>, <0x03000000 0x00f00000>;
+	};
+};
+
+&spif {
+	reg = <0x14000000 0x800000>, <0x18001200 0x10>;
+};

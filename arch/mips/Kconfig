@@ -175,6 +175,19 @@ config TARGET_BOSTON
 	imply USB_XHCI_PCI
 	imply CMD_USB
 
+config ARCH_LUNA
+	bool "Support Realtek Luna (RTL960x) GPON ONU SoCs"
+	select DM
+	select DM_SERIAL
+	select OF_CONTROL
+	select SUPPORT_BIG_ENDIAN
+	select SUPPORTS_CPU_RLX
+	select SYS_MALLOC_BOOTPARAMS
+	select TIMER
+	help
+	  Realtek RTL9601D/RTL9602C ONUs, chain-loaded by (or replacing the
+	  U-Boot stage of) the stock boot loader.
+
 config TARGET_XILFPGA
 	bool "Support Imagination Xilfpga"
 	select HAS_FIXED_TIMER_FREQUENCY
@@ -200,6 +213,7 @@ source "arch/mips/mach-ath79/Kconfig"
 source "arch/mips/mach-mscc/Kconfig"
 source "arch/mips/mach-bmips/Kconfig"
 source "arch/mips/mach-jz47xx/Kconfig"
+source "arch/mips/mach-luna/Kconfig"
 source "arch/mips/mach-pic32/Kconfig"
 source "arch/mips/mach-mtmips/Kconfig"
 source "arch/mips/mach-octeon/Kconfig"
@@ -217,6 +231,14 @@ config CPU_MIPS32_R1
 	help
 	  Choose this option to build an U-Boot for release 1 through 5 of the
 	  MIPS32 architecture.
+
+config CPU_RLX
+	bool "Realtek RLX (Taroko)"
+	depends on SUPPORTS_CPU_RLX
+	select 32BIT
+	help
+	  MIPS-I/II core with R3000-style exceptions and TLB, no Count/Compare,
+	  no index cache operations and no MIPS32 multiply/trap instructions.
 
 config CPU_MIPS32_R2
 	bool "MIPS32 Release 2"
@@ -448,6 +470,9 @@ endmenu
 config SUPPORTS_CPU_MIPS32_R1
 	bool
 
+config SUPPORTS_CPU_RLX
+	bool
+
 config SUPPORTS_CPU_MIPS32_R2
 	bool
 
@@ -474,7 +499,7 @@ config CPU_CAVIUM_OCTEON
 
 config CPU_MIPS32
 	bool
-	default y if CPU_MIPS32_R1 || CPU_MIPS32_R2 || CPU_MIPS32_R6
+	default y if CPU_MIPS32_R1 || CPU_MIPS32_R2 || CPU_MIPS32_R6 || CPU_RLX
 
 config CPU_MIPS64
 	bool

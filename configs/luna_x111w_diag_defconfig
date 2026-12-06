@@ -1,0 +1,2 @@
+#include <configs/luna_x111w_defconfig>
+#include <configs/luna_diag.config>

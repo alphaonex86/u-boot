@@ -861,6 +861,13 @@ config SYS_NS16550_MEM32
 	  If enabled, if memory-mapped, indicates that 32-bit access should be
 	  used (instead of 8-bit) for register access.
 
+config SYS_NS16550_BE_FIRST_BYTE
+	bool "Big-endian CPU, byte-wide registers at the first byte of their stride"
+	depends on SYS_NS16550 && SYS_BIG_ENDIAN && !SYS_NS16550_MEM32
+	help
+	  Access each register at the lowest address of its (1 << shift)
+	  stride instead of the highest, as on the Realtek RTL960x UART.
+
 config SYS_NS16550_PORT_MAPPED
 	bool "Port I/O is used for ns16550 register access"
 	depends on SYS_NS16550

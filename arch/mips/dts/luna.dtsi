@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: GPL-2.0+
+/* Realtek Luna (RTL960x): the blocks U-Boot drives, common to the family. */
+
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		cpu@0 {
+			device_type = "cpu";
+			compatible = "realtek,rlx-taroko";
+			reg = <0>;
+		};
+	};
+
+	aliases {
+		serial0 = &uart0;
+		spi0 = &spif;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+
+	soc {
+		compatible = "simple-bus";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+		bootph-all;
+
+		uart0: serial@18002000 {
+			compatible = "ns16550a";
+			reg = <0x18002000 0x100>;
+			reg-shift = <2>;
+			reg-io-width = <1>;
+			clock-frequency = <197235200>;
+			bootph-all;
+		};
+
+		timer@18003200 {
+			compatible = "realtek,otto-timer";
+			reg = <0x18003200 0x10>, <0x18003210 0x10>;
+			clock-frequency = <200000000>;	/* LX bus */
+			bootph-all;
+		};
+
+		watchdog@18003260 {
+			compatible = "realtek,rtl9602c-wdt", "realtek,rtl960x-wdt";
+			reg = <0x18003260 0xc>;
+			clock-frequency = <200000000>;	/* LX bus */
+		};
+
+		spif: spi@18001200 {
+			compatible = "realtek,luna-spif";
+			/* the memory-mapped flash window, then the controller */
+			reg = <0x14000000 0x1000000>, <0x18001200 0x10>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			flash@0 {
+				compatible = "jedec,spi-nor";
+				reg = <0>;
+				spi-max-frequency = <50000000>;
+			};
+		};
+	};
+};

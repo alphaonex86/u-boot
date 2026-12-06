@@ -1,0 +1,8 @@
+if ARCH_LUNA
+
+config ENV_SOURCE_FILE
+	default "x111w" if TARGET_LUNA_X111W
+	default "v2801rgw" if TARGET_LUNA_V2801RGW
+	default "x100dg" if TARGET_LUNA_X100DG
+
+endif

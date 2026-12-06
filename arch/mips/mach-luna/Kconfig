@@ -1,0 +1,58 @@
+if ARCH_LUNA
+
+config SYS_SOC
+	default "luna"
+
+config SYS_VENDOR
+	default "realtek"
+
+config SYS_BOARD
+	default "luna"
+
+config SYS_CONFIG_NAME
+	default "luna"
+
+choice
+	prompt "Luna board"
+
+config TARGET_LUNA_X111W
+	bool "HSGQ X111W (RTL9602C)"
+
+config TARGET_LUNA_V2801RGW
+	bool "VSOL V2801RGW (RTL9602C)"
+
+config TARGET_LUNA_X100DG
+	bool "HSGQ X100DG (RTL9601D)"
+
+endchoice
+
+config TEXT_BASE
+	default 0x80800000
+	help
+	  Free RAM on every Luna board: clear of the stock boot loader that
+	  chain-loads this image and of the kernel, which loads below it after
+	  U-Boot has relocated to the top of RAM.
+
+config LUNA_BOOTREC_ADDR
+	hex "Physical address of the 4 KiB boot-progress record"
+	default 0x05fff000 if TARGET_LUNA_X111W
+	default 0x02eff000 if TARGET_LUNA_V2801RGW
+	default 0x016fe000 if TARGET_LUNA_X100DG
+	help
+	  Uncached DRAM page that survives a warm (watchdog) reset. U-Boot
+	  keeps everything above it free, so the record is never relocated over.
+
+config LUNA_DIAG
+	bool "Diagnostic build"
+	select WDT
+	select WDT_LUNA
+	select WATCHDOG_AUTOSTART
+	select CYCLIC
+	help
+	  Arms the watchdog at the first instruction, records boot progress
+	  at LUNA_BOOTREC_ADDR, reports how the previous boot ended, runs the
+	  DRAM/flash/timer self-tests and prints one verdict line.
+
+source "board/realtek/luna/Kconfig"
+
+endif

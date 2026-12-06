@@ -495,6 +495,12 @@ config WDT_FTWDT010
 	  Faraday Technology ftwdt010 watchdog is an architecture independent
 	  watchdog. It is usually used in SoC chip design.
 
+config WDT_LUNA
+	bool "Realtek Luna (RTL960x) watchdog support"
+	depends on WDT && ARCH_LUNA
+	help
+	  The SoC watchdog of RTL960x ONUs: up to 42 s, full-chip reset.
+
 config WDT_I6300ESB
 	bool "Intel 6300ESB Watchdog"
 	depends on WDT && PCI

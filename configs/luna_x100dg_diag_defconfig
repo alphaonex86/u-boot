@@ -1,0 +1,2 @@
+#include <configs/luna_x100dg_defconfig>
+#include <configs/luna_diag.config>

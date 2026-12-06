@@ -3,12 +3,15 @@
 # (C) Copyright 2003-2006
 # Wolfgang Denk, DENX Software Engineering, wd@denx.de.
 
+# The RLX core has its own cache control and R3000-style exceptions (mach-luna).
+ifndef CONFIG_CPU_RLX
 obj-y	+= cache.o
 obj-y	+= cache_init.o
 obj-y	+= genex.o
+obj-y	+= traps.o
+endif
 obj-y	+= reloc.o
 obj-y	+= stack.o
-obj-y	+= traps.o
 
 obj-$(CONFIG_CMD_BOOTM) += bootm.o
 obj-$(CONFIG_CMD_GO) += boot.o

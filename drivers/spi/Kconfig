@@ -346,6 +346,13 @@ config MT7621_SPI
 	  the SPI NOR flash on platforms embedding this Ralink / MediaTek
 	  SPI core, like MT7621/7628/7688.
 
+config LUNA_SPIF
+	bool "Realtek Luna (RTL960x) SPI-F controller driver"
+	depends on ARCH_LUNA
+	help
+	  Programmed I/O through the SPI-F controller of RTL960x ONUs, in
+	  front of their SPI-NOR flash.
+
 config MTK_SNOR
 	bool "Mediatek SPI-NOR controller driver"
 	select SPI_MEM

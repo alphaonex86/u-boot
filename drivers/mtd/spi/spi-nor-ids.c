@@ -112,6 +112,11 @@ const struct flash_info spi_nor_ids[] = {
 		.addr_width = 2,
 	},
 #endif
+#ifdef CONFIG_SPI_FLASH_FUDAN
+	/* Fudan Microelectronics */
+	{ INFO("fm25q64", 0xa14017, 0, 64 * 1024, 128, SECT_4K) },
+	{ INFO("fm25q128", 0xa14018, 0, 64 * 1024, 256, SECT_4K) },
+#endif
 #ifdef CONFIG_SPI_FLASH_GIGADEVICE	/* GIGADEVICE */
 	/* GigaDevice */
 	{

@@ -1,0 +1,2 @@
+#include <configs/luna_v2801rgw_defconfig>
+#include <configs/luna_diag.config>

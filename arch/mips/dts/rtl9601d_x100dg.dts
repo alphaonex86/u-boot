@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: GPL-2.0+
+/dts-v1/;
+
+#include "luna.dtsi"
+
+/ {
+	model = "HSGQ X100DG";
+	compatible = "hsgq,x100dg", "realtek,rtl9601d";
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x00000000 0x016ff000>, <0x01800000 0x006ff000>;
+	};
+};
+
+&spif {
+	reg = <0x14000000 0x800000>, <0x18001200 0x10>;
+};
