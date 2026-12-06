@@ -56,6 +56,7 @@ static const char *const warn_name[] = { "jedec", "bond", "narrow", "log", "half
 static u16 cpu_mhz, mem_mhz;	/* nominal, after the bond id */
 static u16 clk_words[4];	/* handed to U-Boot proper: CPU, memory, LX MHz, DRAM MiB */
 static bool log_ok, failing;
+static u32 chain;		/* U-Boot proper's image in DRAM (chain-loaded), else 0: from flash */
 
 static void timer_start(void)
 {
@@ -305,7 +306,7 @@ static void open_record(bool flash_ok)
 	struct luna_spl_try *t;
 	u32 next = 0;
 
-	log_ok = IS_ENABLED(CONFIG_LUNA_SPL_ATTEMPT_LOG) && flash_ok;
+	log_ok = IS_ENABLED(CONFIG_LUNA_SPL_ATTEMPT_LOG) && flash_ok && !chain;
 	replayed = log_ok && log_scan(!valid);
 	REC->boots++;
 	luna_spl_seal();
@@ -373,6 +374,15 @@ static void entry(void)
 	printf("%u loops in 1 ms\n", v);
 }
 
+/* U-Boot proper's image from off: from DRAM when chain-loaded, else from flash */
+static int fetch(u32 off, void *buf, size_t len)
+{
+	if (!chain)
+		return luna_spif_read(CONFIG_LUNA_SPL_PAYLOAD_OFFS + off, buf, len);
+	memcpy(buf, (void *)(chain + off), len);
+	return 0;
+}
+
 static void __noreturn load(void)
 {
 	struct legacy_img_hdr h;
@@ -382,7 +392,7 @@ static void __noreturn load(void)
 	int ret;
 
 	wdt(LUNA_WDT_MAX_WORD);
-	if (luna_spif_read(CONFIG_LUNA_SPL_PAYLOAD_OFFS, &h, sizeof(h)))
+	if (fetch(0, &h, sizeof(h)))
 		luna_spl_fail(LF_SPI, CONFIG_LUNA_SPL_PAYLOAD_OFFS);
 	if (be32_to_cpu(h.ih_magic) != IH_MAGIC)
 		luna_spl_fail(LF_PAYLOAD, be32_to_cpu(h.ih_magic));
@@ -393,7 +403,7 @@ static void __noreturn load(void)
 	size = be32_to_cpu(h.ih_size);
 	if (size > PAYLOAD_MAX)
 		luna_spl_fail(LF_PAYLOAD, size);
-	if (luna_spif_read(CONFIG_LUNA_SPL_PAYLOAD_OFFS + sizeof(h), (void *)PAYLOAD_BUF, size))
+	if (fetch(sizeof(h), (void *)PAYLOAD_BUF, size))
 		luna_spl_fail(LF_SPI, CONFIG_LUNA_SPL_PAYLOAD_OFFS + sizeof(h));
 	crc = crc32(0, (void *)PAYLOAD_BUF, size);
 	printf("U-Boot proper: %u bytes, data crc 0x%08x, header says 0x%08x\n", size, crc, be32_to_cpu(h.ih_dcrc));
@@ -426,11 +436,16 @@ void board_init_f(ulong dummy)
 	u32 id;
 
 	memset(__bss_start, 0, __bss_end - __bss_start);
+	if (readl((void __iomem *)LUNA_SPL_CHAIN) == LUNA_SPL_CHAIN_MAGIC)
+		chain = readl((void __iomem *)(LUNA_SPL_CHAIN + 4));
+	writel(0, (void __iomem *)LUNA_SPL_CHAIN);	/* one boot only: a reset after it boots from flash */
 	timer_start();
 	gd->baudrate = CONFIG_BAUDRATE;
 	serial_init();
 	gd->flags |= GD_FLG_HAVE_CONSOLE;
 	printf("\nLuna SPL %s\n", B->name);
+	if (chain)
+		printf("chain-loaded: U-Boot proper from RAM 0x%08x, flash never written\n", chain);
 	id = flash_id();
 	open_record(id == B->jedec);
 	luna_spl_step(LS_ENTRY);

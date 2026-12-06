@@ -13,6 +13,12 @@
 #define LUNA_SRAM_SEG0		0x18004000	/* base, size code at +4 */
 #define LUNA_SRAM_UNMAP		0x18001300	/* the DRAM controller's copy of the segment */
 #define LUNA_SPL_REC		0xbf007f00	/* the record; the stack grows down from it */
+/*
+ * Chain-load from a running boot loader: LUNA_SPL_CHAIN_MAGIC here, then the uncached DRAM address of U-Boot proper's
+ * legacy image. The SPL consumes it at entry, takes U-Boot proper from there instead of flash and never writes flash.
+ */
+#define LUNA_SPL_CHAIN		0xbf007ff0
+#define LUNA_SPL_CHAIN_MAGIC	0x4c52414d	/* "LRAM" */
 /* Enable, scale 0, phase 1 of 32 ticks of 2^25 LX clocks: 5.4 s at LX 200 MHz, longer than any step */
 #define LUNA_SPL_WDT_WORD	0x87c00000
 

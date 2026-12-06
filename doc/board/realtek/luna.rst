@@ -41,6 +41,12 @@ the common code.
   16-byte slot appended to flash without an erase, so a reset that loses the
   SRAM still advances the ladder.
 
+A running boot loader can chain-load the SPL without touching flash: copy it to
+the SRAM at 0xbf000000, write ``0x4c52414d`` ("LRAM") at 0xbf007ff0 and the
+uncached DRAM address of U-Boot proper's legacy image at 0xbf007ff4, then jump
+to 0xbf000000. The SPL consumes the word, takes U-Boot proper from that address
+and keeps its flash log off.
+
 Console lines a tool can parse::
 
     FAIL <fault> at <step>, detail 0x<hex>
