@@ -229,7 +229,8 @@ static int test_dram(void)
 	const ulong keep[][2] = {
 		{ 0, SZ_4K },
 		{ CPHYSADDR(gd->start_addr_sp) - SZ_1M, CPHYSADDR(gd->ram_top - 1) + 1 },
-		{ CONFIG_LUNA_BOOTREC_ADDR, CONFIG_LUNA_BOOTREC_ADDR + SZ_4K },
+		/* where the record's cell is when the upper half aliases (the SPL accepted half the DRAM) */
+		{ CONFIG_LUNA_BOOTREC_ADDR & (gd->ram_size - 1), (CONFIG_LUNA_BOOTREC_ADDR & (gd->ram_size - 1)) + SZ_4K },
 	};
 	ulong bad, tested = 0, total = 0;
 	int i, k;

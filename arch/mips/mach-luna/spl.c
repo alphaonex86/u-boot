@@ -269,18 +269,42 @@ void __noreturn luna_exception(u32 cause, u32 epc, u32 badvaddr, u32 ra)
 	luna_spl_fail(LF_EXC, epc);
 }
 
-/* How the previous boot ended decides this one's rung */
+/*
+ * The flash id read comes before the record can open (the flash log needs the flash): counted in the SRAM record, so
+ * a bus that never answers it stops after a ladder's worth of resets instead of resetting for ever. Without an SRAM
+ * that survives a reset nothing can count it.
+ */
+static u32 flash_id(void)
+{
+	u32 id;
+
+	if (!luna_spl_rec_valid()) {
+		memset(REC, 0, sizeof(*REC));
+		REC->magic = LUNA_SPL_REC_MAGIC;
+	}
+	if (REC->id_reads++ >= LUNA_LADDER) {
+		writel(0, (void __iomem *)LUNA_KSEG1(LUNA_WDT_CTRL));
+		for (;;) {
+			printf("SPL-EXHAUSTED the flash id read never returned in %u boots; power-cycle to start again\n",
+			       LUNA_LADDER);
+			report();
+			mdelay(10000);
+		}
+	}
+	luna_spl_seal();
+	id = luna_spif_rdid();
+	REC->id_reads = 0;
+	luna_spl_seal();
+	return id;
+}
+
+/* How the previous boot ended decides this one's rung; a record no boot opened yet is rebuilt from the flash log */
 static void open_record(bool flash_ok)
 {
-	bool valid = luna_spl_rec_valid(), replayed;
+	bool valid = REC->boots, replayed;
 	struct luna_spl_try *t;
 	u32 next = 0;
 
-	if (!valid) {
-		memset(REC, 0, sizeof(*REC));
-		REC->magic = LUNA_SPL_REC_MAGIC;
-		luna_spl_seal();
-	}
 	log_ok = IS_ENABLED(CONFIG_LUNA_SPL_ATTEMPT_LOG) && flash_ok;
 	replayed = log_ok && log_scan(!valid);
 	REC->boots++;
@@ -388,7 +412,8 @@ static void __noreturn load(void)
 	event(EV_DONE, REC->setting, LS_LOAD, 0, 0);
 	report();
 	printf("SPL-OK rung=%u entry 0x%08x\n", REC->setting, be32_to_cpu(h.ih_ep));
-	writel(0, (void __iomem *)LUNA_KSEG1(LUNA_WDT_CTRL));
+	/* Still armed: U-Boot proper stops it once relocated (accept_spl), so a hang before that resets the chip */
+	wdt(LUNA_WDT_MAX_WORD);
 	cctl(CCTL_ALL);
 	((void (*)(void *))be32_to_cpu(h.ih_ep))(clk_words);
 	for (;;)
@@ -406,7 +431,7 @@ void board_init_f(ulong dummy)
 	serial_init();
 	gd->flags |= GD_FLG_HAVE_CONSOLE;
 	printf("\nLuna SPL %s\n", B->name);
-	id = luna_spif_rdid();
+	id = flash_id();
 	open_record(id == B->jedec);
 	luna_spl_step(LS_ENTRY);
 	entry();

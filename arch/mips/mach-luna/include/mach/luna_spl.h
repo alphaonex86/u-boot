@@ -135,6 +135,7 @@ struct luna_spl_rec {
 	u32 boots;			/* boots seen by this record */
 	u8 setting, state, good, warn;	/* rung of this attempt, enum luna_spl_state, rung last handed off, warnings */
 	u32 dram_bytes;			/* what the size probe accepted, read by U-Boot proper */
+	u32 id_reads;			/* boots in a row whose flash id read never returned */
 	struct luna_spl_try tries[LUNA_LADDER];
 	u32 crc;			/* crc32 of every field above */
 };

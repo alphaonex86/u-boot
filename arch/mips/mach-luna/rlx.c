@@ -27,6 +27,7 @@ extern char luna_exc_vector[], luna_exc_vector_end[];
 static void accept_spl(void)
 {
 	if (IS_ENABLED(CONFIG_SPL) && luna_spl_rec_valid() && luna_rec->state == LR_HANDED_OFF) {
+		writel(0, (void __iomem *)LUNA_KSEG1(LUNA_WDT_CTRL));
 		luna_rec->state = LR_ACCEPTED;
 		luna_spl_seal();
 	}
@@ -79,11 +80,15 @@ int dram_init(void)
 int dram_init_banksize(void)
 {
 	int i, ret = fdtdec_setup_memory_banksize();
+	phys_size_t left = gd->ram_size;	/* less than the device tree's when the SPL accepted half */
 
 	if (ret)
 		return ret;
-	for (i = 0; i < CONFIG_NR_DRAM_BANKS && gd->dram[i].size; i++)
+	for (i = 0; i < CONFIG_NR_DRAM_BANKS && gd->dram[i].size; i++) {
 		gd->dram[i].start = CKSEG0ADDR(gd->dram[i].start);
+		gd->dram[i].size = min(gd->dram[i].size, left);
+		left -= gd->dram[i].size;
+	}
 	return 0;
 }
 
