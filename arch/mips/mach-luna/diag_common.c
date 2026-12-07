@@ -128,7 +128,9 @@ void luna_diag_spl_rows(struct luna_diag_res *r, bool final)
 			continue;
 		c = owner(t->step, t->fault);
 		if (c < DC_COUNT)
-			luna_diag_set(&r[c], t->fault == LF_HANG ? DV_HUNG : DV_FAULT, 0, "rung %u: %s at %s, 0x%08x", i,
+			luna_diag_set(&r[c], t->fault == LF_HANG ? DV_HUNG : DV_FAULT,
+				      IS_ENABLED(CONFIG_XPL_BUILD) || final ? 0 : rec->good,
+				      "rung %u: %s at %s, 0x%08x", i,
 				      luna_fault_name[t->fault], luna_step_name[t->step], t->detail);
 	}
 	if (rec->id_reads > LUNA_LADDER)
@@ -142,19 +144,22 @@ void luna_diag_spl_rows(struct luna_diag_res *r, bool final)
 			      rec->dram_bytes >> 20);
 }
 
-static u8 key_of(const struct luna_diag_res *r, u8 c)
-{
-	if (r[c].verdict == DV_SKIPPED)
-		return LV_partial;
-	if (row[c].spl)
-		return spl_final ? row[c].hung : row[c].fault;
-	return r[c].verdict == DV_FAULT ? row[c].fault : LV_partial;
-}
-
 /* A verdict whose next action is the worst one: the unit is lost, the other lines are moot */
 static bool lost(u8 k)
 {
 	return verdict[k].next == ARRAY_SIZE(next_name) - 1;
+}
+
+static u8 key_of(const struct luna_diag_res *r, u8 c)
+{
+	if (r[c].verdict == DV_SKIPPED)
+		return LV_partial;
+	/* U-Boot proper runs: a later rung booted past this SPL fault, the unit is that rung's (the fault stays listed) */
+	if (row[c].spl && !IS_ENABLED(CONFIG_XPL_BUILD) && !spl_final && lost(row[c].fault))
+		return LV_rung_booted;
+	if (row[c].spl)
+		return spl_final ? row[c].hung : row[c].fault;
+	return r[c].verdict == DV_FAULT ? row[c].fault : LV_partial;
 }
 
 static void verdict_line(char *line, size_t n, u8 k, u32 param, const char *text)
@@ -202,7 +207,7 @@ void luna_diag_summary(const struct luna_diag_res *r, void (*out)(const char *li
 			continue;
 		for (d = 0; d < c; d++)		/* the same line already printed */
 			if (r[d].verdict != DV_OK && key_of(r, d) == k && r[d].param == r[c].param &&
-			    row[d].text == row[c].text)
+			    ((!IS_ENABLED(CONFIG_XPL_BUILD) && verdict[k].kind != 2) || row[d].text == row[c].text))
 				break;
 		if (d < c)
 			continue;

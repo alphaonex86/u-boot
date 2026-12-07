@@ -93,6 +93,7 @@ enum luna_dc {
 	X(ram_partial, "RAM partially dead: running on %s MB", 1, 0) \
 	X(bank_bad, LUNA_DIAG_PROPER_TEXT("flash bank %s bad: single bank"), 1, 0) \
 	X(slow, "slow: %s", 2, 0) \
+	X(rung_booted, LUNA_DIAG_PROPER_TEXT("slow: booted on rung %s"), 1, 0) \
 	X(no_console, "serial console dead: runs without one", 0, 0) \
 	X(env_rebuilt, LUNA_DIAG_PROPER_TEXT("environment rebuilt: %s"), 2, 0) \
 	X(identity_lost, LUNA_DIAG_PROPER_TEXT("identity area blank: %s"), 2, 1) \
