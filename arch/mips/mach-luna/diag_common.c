@@ -173,10 +173,54 @@ static void verdict_line(char *line, size_t n, u8 k, u32 param, const char *text
 	snprintf(line, n, verdict[k].line, text);
 }
 
+/* Appends @s, or "..." once when it would not fit (the SPL's snprintf ignores the size) */
+static void put(char *buf, u32 *at, u32 size, const char *s)
+{
+	if (*at >= size)
+		return;
+	if (*at + strlen(s) + 4 > size) {
+		strcpy(buf + *at, "...");
+		*at = size;
+		return;
+	}
+	strcpy(buf + *at, s);
+	*at += strlen(s);
+}
+
+static bool unasked(const struct luna_diag_res *r, u8 c)
+{
+	return r[c].verdict != DV_OK && key_of(r, c) == LV_partial;
+}
+
+/* The checks left unverified, grouped by why: "a, b (needs U-Boot proper); c (never reached)" */
+static void unasked_names(const struct luna_diag_res *r, char *names, u32 size)
+{
+	u32 at = 0, c, d;
+
+	for (c = 0; c < DC_COUNT; c++) {
+		if (!unasked(r, c))
+			continue;
+		for (d = 0; d < c; d++)
+			if (unasked(r, d) && !strcmp(r[d].sig, r[c].sig))
+				break;
+		if (d < c)
+			continue;	/* its reason's group is already written */
+		for (d = c; d < DC_COUNT; d++) {
+			if (!unasked(r, d) || strcmp(r[d].sig, r[c].sig))
+				continue;
+			put(names, &at, size, d == c ? (at ? "; " : "") : ", ");
+			put(names, &at, size, luna_dc_name[d]);
+		}
+		put(names, &at, size, " (");
+		put(names, &at, size, r[c].sig[0] ? r[c].sig : luna_dverdict_name[r[c].verdict]);
+		put(names, &at, size, ")");
+	}
+}
+
 void luna_diag_summary(const struct luna_diag_res *r, void (*out)(const char *line, bool bold))
 {
-	u32 n[DV_COUNT] = { 0 }, at = 0, c, d;
-	char line[160], names[128] = "";	/* the SPL's snprintf ignores the size: "partial ...: " + names fit */
+	u32 n[DV_COUNT] = { 0 }, c, d;
+	char line[160], names[160 - sizeof("partial verification: ")] = "";
 	bool dead = false;
 	u8 k, worst = 0;
 
@@ -192,15 +236,8 @@ void luna_diag_summary(const struct luna_diag_res *r, void (*out)(const char *li
 			continue;
 		snprintf(line, sizeof(line), "DIAG %s %s %s", luna_dc_name[c], luna_dverdict_name[r[c].verdict], r[c].sig);
 		out(line, false);
-		if (key_of(r, c) != LV_partial || at >= sizeof(names))
-			continue;
-		if (at + strlen(luna_dc_name[c]) + 8 > sizeof(names)) {
-			strcpy(names + at, ", ...");
-			at = sizeof(names);
-		} else {
-			at += snprintf(names + at, sizeof(names) - at, "%s%s", at ? ", " : "", luna_dc_name[c]);
-		}
 	}
+	unasked_names(r, names, sizeof(names));
 	for (c = 0; c < DC_COUNT; c++) {
 		k = key_of(r, c);
 		if (r[c].verdict == DV_OK || k == LV_partial || (dead && !lost(k)))
