@@ -70,6 +70,23 @@ config LUNA_DIAG_LOG_SIZE
 	depends on LUNA_DIAG
 	default 0x10000
 
+config LUNA_DIAG_FULL
+	bool "The full diagnosis: every check at its deepest"
+	depends on LUNA_DIAG
+	help
+	  The whole DRAM and the whole flash chip instead of the quick
+	  subset (every 4th MiB of DRAM, the flash's first MiB).
+
+config LUNA_DIAG_PHY
+	int "The Ethernet PHY the diagnosis asks through the GPHY window"
+	depends on LUNA_DIAG
+	default 0
+
+config LUNA_DIAG_CONFIG_OFFSET
+	hex "Flash offset of the config partition (GPON serial, calibration)"
+	depends on LUNA_DIAG
+	default 0x44000
+
 config LUNA_SPL_PAYLOAD_OFFS
 	hex "Flash offset of U-Boot proper (an LZ4 legacy image) for the SPL"
 	depends on SPL

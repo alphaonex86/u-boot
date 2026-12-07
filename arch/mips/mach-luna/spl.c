@@ -17,7 +17,7 @@
 #include <linux/sizes.h>
 #include <u-boot/lz4.h>
 #include <mach/luna.h>
-#include <mach/luna_spl.h>
+#include <mach/luna_diag.h>
 
 DECLARE_GLOBAL_DATA_PTR;
 
@@ -42,16 +42,17 @@ struct log_slot {
 	u32 detail, crc;
 };
 
-static const char *const step_name[LS_COUNT] = {
-	"none", "entry", "spif", "pre", "cpu-pll", "clk", "mem-pll", "dram", "zq", "train", "test", "final", "load",
-	"uboot",
-};
+#define step_name	luna_step_name
+#define fault_name	luna_fault_name
+#define UART_RBR	LUNA_KSEG1(0x18002000)
+#define UART_MCR	LUNA_KSEG1(0x18002010)
+#define UART_LSR	LUNA_KSEG1(0x18002014)
+#define UART_LOOP	BIT(4)
+/* A 1 ms wait on a dead timer ends here: ~200x the loops the timer allows (two uncached reads each), well inside the
+ * reset vector's 5 s watchdog */
+#define ENTRY_LOOPS	1000000
 
-static const char *const fault_name[LF_COUNT] = {
-	"none", "hang", "exception", "poll", "go", "mrs", "zq", "dq", "lane", "data", "addr", "spi", "payload",
-};
-
-static const char *const warn_name[] = { "jedec", "bond", "narrow", "log", "half", "replay", "dqs" };
+static const char *const warn_name[] = { "jedec", "bond", "narrow", "log", "half", "replay", "dqs", "uart" };
 
 static u16 cpu_mhz, mem_mhz;	/* nominal, after the bond id */
 static u16 clk_words[4];	/* handed to U-Boot proper: CPU, memory, LX MHz, DRAM MiB */
@@ -87,7 +88,7 @@ static void wdt(u32 word)
 }
 
 /* A rung: 0 is the stock setting, each next one slower; the CPU never above twice the memory clock minus 25 MHz */
-static void rung(u32 r, struct luna_setting *s)
+static void __attribute__((mips16)) rung(u32 r, struct luna_setting *s)
 {
 	static const u8 mem_down[LUNA_LADDER] = { 0, 0, 3, 6, 14 };	/* x 25 MHz */
 	u32 pll;
@@ -204,7 +205,8 @@ static void event(u8 ev, u8 r, u8 step, u8 fault, u32 detail)
 	log_event(ev, r, step, fault, detail);
 }
 
-static void report(void)
+/* Cold, printed when the SPL ends: MIPS16 (as diag_common.o) */
+static void __attribute__((mips16)) report(void)
 {
 	struct luna_setting s;
 	u32 i;
@@ -222,15 +224,34 @@ static void report(void)
 	}
 }
 
+static void __attribute__((mips16)) summary_line(const char *line, bool bold)
+{
+	printf(bold ? "\033[1;97m%s\033[0m\n" : "%s\n", line);
+}
+
+/* The run ends in the SPL: the watchdog off, the report and the diagnosis' summary repeated */
+static void __noreturn halt_report(const char *why)
+{
+	struct luna_diag_res r[IS_ENABLED(CONFIG_LUNA_DIAG) ? DC_COUNT : 1];
+
+	writel(0, (void __iomem *)LUNA_KSEG1(LUNA_WDT_CTRL));
+	luna_spl_seal();
+	for (;;) {
+		printf("SPL-EXHAUSTED %s; power-cycle to start again\n", why);
+		report();
+		if (IS_ENABLED(CONFIG_LUNA_DIAG)) {
+			memset(r, 0, sizeof(r));
+			luna_diag_spl_rows(r, true);
+			luna_diag_summary(r, summary_line);
+		}
+		mdelay(10000);
+	}
+}
+
 static void __noreturn exhausted(void)
 {
 	event(EV_EXHAUSTED, REC->setting, 0, 0, 0);
-	writel(0, (void __iomem *)LUNA_KSEG1(LUNA_WDT_CTRL));
-	for (;;) {
-		puts("SPL-EXHAUSTED every rung failed; power-cycle to start again\n");
-		report();
-		mdelay(10000);
-	}
+	halt_report("every rung failed");
 }
 
 void luna_spl_step(enum luna_spl_step step)
@@ -275,7 +296,8 @@ void __noreturn luna_exception(u32 cause, u32 epc, u32 badvaddr, u32 ra)
  * a bus that never answers it stops after a ladder's worth of resets instead of resetting for ever. Without an SRAM
  * that survives a reset nothing can count it.
  */
-static u32 flash_id(void)
+/* timer_ok false: 0, never asked (every flash command waits on the timer, its delays) */
+static u32 flash_id(bool timer_ok)
 {
 	u32 id;
 
@@ -283,15 +305,10 @@ static u32 flash_id(void)
 		memset(REC, 0, sizeof(*REC));
 		REC->magic = LUNA_SPL_REC_MAGIC;
 	}
-	if (REC->id_reads++ >= LUNA_LADDER) {
-		writel(0, (void __iomem *)LUNA_KSEG1(LUNA_WDT_CTRL));
-		for (;;) {
-			printf("SPL-EXHAUSTED the flash id read never returned in %u boots; power-cycle to start again\n",
-			       LUNA_LADDER);
-			report();
-			mdelay(10000);
-		}
-	}
+	if (!timer_ok)
+		return 0;
+	if (REC->id_reads++ >= LUNA_LADDER)
+		halt_report("the flash id read never returned");
 	luna_spl_seal();
 	id = luna_spif_rdid();
 	REC->id_reads = 0;
@@ -315,7 +332,7 @@ static void open_record(bool flash_ok)
 	t = &REC->tries[REC->setting];
 	switch (REC->state) {
 	case LR_HANDED_OFF:
-		puts("U-Boot proper never relocated after the last hand-off\n");
+		puts("U-Boot proper never relocated\n");
 		event(EV_FAIL, REC->setting, LS_UBOOT, LF_HANG, 0);
 		next = REC->setting + 1;
 		break;
@@ -338,10 +355,20 @@ static void open_record(bool flash_ok)
 }
 
 /* Raw facts before anything changes; the bond id may set the nominal clocks */
-static void entry(void)
+/* The CPU's loops in 1 ms of the timer; ENTRY_LOOPS: the timer never advanced */
+static u32 timer_loops(void)
+{
+	ulong t0;
+	u32 v;
+
+	for (v = 0, t0 = timer_get_us(); timer_get_us() - t0 < 1000 && v < ENTRY_LOOPS; v++)
+		;
+	return v;
+}
+
+static void entry(u32 loops)
 {
 	u32 v, id;
-	ulong t0;
 
 	printf("MCR 0x%08x SOC 0x%08x CPU PLL 0x%08x SRAM 0x%08x/0x%08x\n", readl((void *)LUNA_KSEG1(0x18001000)),
 	       readl((void *)LUNA_KSEG1(SOC_ID)), readl((void *)LUNA_KSEG1(0x18000208)),
@@ -369,9 +396,25 @@ static void entry(void)
 			}
 		}
 	}
-	for (v = 0, t0 = timer_get_us(); timer_get_us() - t0 < 1000; v++)
-		;
-	printf("%u loops in 1 ms\n", v);
+	printf("%u loops in 1 ms\n", loops);
+	if (loops >= ENTRY_LOOPS)
+		luna_spl_fail(LF_POLL, loops);	/* the timer never advanced */
+}
+
+/* The UART answers itself in loopback; a dead one is only recorded, the boot goes on */
+/* A register is its word's first byte (big-endian): byte accesses, as the console driver's */
+static bool uart_loopback(void)
+{
+	u8 mcr = readb((void __iomem *)UART_MCR);
+	bool ok = false;
+	u32 i;
+
+	writeb(mcr | UART_LOOP, (void __iomem *)UART_MCR);
+	writeb(0x5a, (void __iomem *)UART_RBR);
+	for (i = 0; i < 100000 && !ok; i++)
+		ok = (readb((void __iomem *)UART_LSR) & 1) && readb((void __iomem *)UART_RBR) == 0x5a;
+	writeb(mcr, (void __iomem *)UART_MCR);
+	return ok;
 }
 
 /* U-Boot proper's image from off: from DRAM when chain-loaded, else from flash */
@@ -407,8 +450,8 @@ static void __noreturn load(void)
 		luna_spl_fail(LF_SPI, CONFIG_LUNA_SPL_PAYLOAD_OFFS + sizeof(h));
 	crc = crc32(0, (void *)PAYLOAD_BUF, size);
 	printf("U-Boot proper: %u bytes, data crc 0x%08x, header says 0x%08x\n", size, crc, be32_to_cpu(h.ih_dcrc));
-	if (crc != be32_to_cpu(h.ih_dcrc))
-		luna_spl_fail(LF_PAYLOAD, crc);
+	if (crc != be32_to_cpu(h.ih_dcrc))		/* the same buffer twice: DRAM if it moves, else flash */
+		luna_spl_fail(crc32(0, (void *)PAYLOAD_BUF, size) == crc ? LF_PAYLOAD : LF_RAM, crc);
 	dst = (void *)(be32_to_cpu(h.ih_load) | 0xa0000000);
 	if (h.ih_comp == IH_COMP_LZ4) {
 		ret = ulz4fn((void *)PAYLOAD_BUF, size, dst, &out);
@@ -433,7 +476,8 @@ static void __noreturn load(void)
 void board_init_f(ulong dummy)
 {
 	struct luna_setting s;
-	u32 id;
+	bool uart_ok;
+	u32 id, loops;
 
 	memset(__bss_start, 0, __bss_end - __bss_start);
 	if (readl((void __iomem *)LUNA_SPL_CHAIN) == LUNA_SPL_CHAIN_MAGIC)
@@ -445,11 +489,15 @@ void board_init_f(ulong dummy)
 	gd->flags |= GD_FLG_HAVE_CONSOLE;
 	printf("\nLuna SPL %s\n", B->name);
 	if (chain)
-		printf("chain-loaded: U-Boot proper from RAM 0x%08x, flash never written\n", chain);
-	id = flash_id();
+		printf("chain-loaded: U-Boot proper from RAM 0x%08x\n", chain);	/* the flash never written */
+	uart_ok = !IS_ENABLED(CONFIG_LUNA_DIAG) || uart_loopback();
+	loops = timer_loops();
+	id = flash_id(loops < ENTRY_LOOPS);
 	open_record(id == B->jedec);
+	if (!uart_ok)
+		luna_spl_warn(LW_UART);
 	luna_spl_step(LS_ENTRY);
-	entry();
+	entry(loops);
 	luna_spl_step(LS_SPIF);
 	printf("flash id 0x%06x, the board's 0x%06x\n", id, B->jedec);
 	if (!id || id == 0xffffff)

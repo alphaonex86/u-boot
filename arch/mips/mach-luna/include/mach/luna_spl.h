@@ -112,7 +112,7 @@ enum luna_spl_step {
 /* How an attempt ended; a hang or a reset has no code of its own: the next boot finds the attempt still running */
 enum luna_spl_fault {
 	LF_NONE, LF_HANG, LF_EXC, LF_POLL, LF_GO, LF_MRS, LF_ZQ, LF_DQ, LF_LANE, LF_DATA, LF_ADDR, LF_SPI,
-	LF_PAYLOAD, LF_COUNT
+	LF_PAYLOAD, LF_RAM, LF_COUNT
 };
 
 /* A ladder rung: each reset moves one rung down, none is tried twice in a run */
@@ -154,6 +154,7 @@ struct luna_spl_rec {
 #define LW_HALF		BIT(4)	/* booted on half the DRAM */
 #define LW_REPLAY	BIT(5)	/* the SRAM record was lost: rebuilt from the flash log */
 #define LW_DQS		BIT(6)	/* the DQS enable delay moved off the board's value */
+#define LW_UART		BIT(7)	/* the UART's loopback byte never came back: this console may be silent */
 
 #define luna_rec	((struct luna_spl_rec *)LUNA_SPL_REC)
 

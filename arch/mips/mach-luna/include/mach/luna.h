@@ -54,7 +54,10 @@ struct luna_bootrec {
 	u32 bad_addr;		/* first failing DRAM address, physical */
 	u32 exc_cause, exc_epc, exc_badvaddr, exc_ra;
 	u32 crc;		/* crc32 over every field above */
+	u32 check;		/* LUNA_DIAG_MARK | the diagnosis' check running (a VM halts on its write) */
 };
+
+#define LUNA_DIAG_MARK		0x4c440000	/* "LD" */
 
 #define CCTL_D_WBINV	0x200
 #define CCTL_ALL	0x202	/* D write-back-invalidate and I invalidate */

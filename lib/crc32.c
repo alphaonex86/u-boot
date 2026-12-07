@@ -29,7 +29,12 @@
 
 #define tole(x) cpu_to_le32(x)
 
-#ifdef CONFIG_DYNAMIC_CRC_TABLE
+/* The table in BSS, built at first use: per phase (U-Boot proper's first use precedes relocation, its BSS) */
+#if defined(CONFIG_XPL_BUILD) ? defined(CONFIG_SPL_DYNAMIC_CRC_TABLE) : defined(CONFIG_DYNAMIC_CRC_TABLE)
+#define CRC_TABLE_DYNAMIC
+#endif
+
+#ifdef CRC_TABLE_DYNAMIC
 
 static int __efi_runtime_data crc_table_empty = 1;
 static uint32_t __efi_runtime_data crc_table[256];
@@ -161,7 +166,7 @@ tole(0xb40bbe37L), tole(0xc30c8ea1L), tole(0x5a05df1bL), tole(0x2d02ef8dL)
  */
 const uint32_t * ZEXPORT get_crc_table()
 {
-#ifdef CONFIG_DYNAMIC_CRC_TABLE
+#ifdef CRC_TABLE_DYNAMIC
   if (crc_table_empty) make_crc_table();
 #endif
   return (const uint32_t *)crc_table;
@@ -191,7 +196,7 @@ uint32_t __efi_runtime crc32_no_comp(uint32_t crc, const Bytef *buf, uInt len)
     const uint32_t *tab = crc_table;
     const uint32_t *b =(const uint32_t *)buf;
     size_t rem_len;
-#ifdef CONFIG_DYNAMIC_CRC_TABLE
+#ifdef CRC_TABLE_DYNAMIC
     if (crc_table_empty)
       make_crc_table();
 #endif

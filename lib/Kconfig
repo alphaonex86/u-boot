@@ -71,6 +71,13 @@ config DYNAMIC_CRC_TABLE
 	  Enable this option to calculate entries for CRC tables at runtime.
 	  This can be helpful when reducing the size of the build image
 
+config SPL_DYNAMIC_CRC_TABLE
+	bool "Enable Dynamic tables for CRC in SPL"
+	depends on SPL
+	help
+	  The same, in SPL only: an SPL in on-chip SRAM, U-Boot proper keeping
+	  its table (its first CRC may run before relocation, its BSS unusable)
+
 config SUPPORTS_FW_LOADER
 	def_bool y
 	depends on CMDLINE
