@@ -302,6 +302,8 @@ static int check_kernel(struct luna_diag_res *r, u32 bank)
 	ulong addr = env_get_hex(var, 0);
 	const struct legacy_img_hdr *hdr;
 
+	if (!addr && bank && env_get_hex("img0_kernel", 0))
+		return ok(r);		/* a single-bank layout (V2801RGW stock, our OpenWrt): no bank 1 to check */
 	if (!addr)
 		return skipped(r, "%s unset", var);
 	hdr = (const void *)LUNA_KSEG1(CPHYSADDR(addr));

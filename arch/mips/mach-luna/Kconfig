@@ -132,6 +132,13 @@ config LUNA_FIX_RAM_LIMIT
 	  For a unit whose DRAM test found a bad address (the dram row): the
 	  value is the summary's, U-Boot and the kernel (mem=) stay below it.
 
+config LUNA_MEM_ARG
+	def_bool LUNA_FIX_HALF_RAM || LUNA_FIX_RAM_LIMIT != 0
+	help
+	  The kernel sizes RAM from its own device tree: a corrective's smaller
+	  RAM reaches it as the mem= U-Boot appends when it hands over no
+	  legacy environment (the first DRAM bank only, a degraded unit).
+
 source "board/realtek/luna/Kconfig"
 
 endif

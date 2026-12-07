@@ -452,6 +452,7 @@ config MIPS_BOOT_CMDLINE_LEGACY
 
 config MIPS_BOOT_ENV_LEGACY
 	bool "Hand over legacy environment to Linux kernel"
+	depends on !LUNA_MEM_ARG
 	default y
 	help
 	  Enable this option if you want U-Boot to hand over the Yamon-style
