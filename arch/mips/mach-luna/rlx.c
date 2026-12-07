@@ -73,6 +73,10 @@ int dram_init(void)
 		printf("DRAM: %u MiB as the SPL accepted it\n", luna_rec->dram_bytes >> 20);
 		gd->ram_size = luna_rec->dram_bytes;
 	}
+	if (!ret && CONFIG_LUNA_FIX_RAM_LIMIT && gd->ram_size > (phys_size_t)CONFIG_LUNA_FIX_RAM_LIMIT << 20) {
+		printf("DRAM: capped at %u MiB, below a bad address (corrective)\n", CONFIG_LUNA_FIX_RAM_LIMIT);
+		gd->ram_size = (phys_size_t)CONFIG_LUNA_FIX_RAM_LIMIT << 20;
+	}
 	return ret;
 }
 

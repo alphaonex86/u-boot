@@ -105,6 +105,33 @@ config LUNA_SPL_ATTEMPT_LOG
 	  JEDEC id. A reset that loses the on-chip SRAM record still advances
 	  the ladder: the record is rebuilt from these slots.
 
+config LUNA_FIX_CPU_RESET_CLOCK
+	bool "Corrective: the CPU stays at its reset clock"
+	depends on SPL
+	help
+	  For a unit whose CPU PLL write hangs on every rung (the diagnosis'
+	  cpu_pll row): the SPL never programs the CPU PLL. Costs CPU speed.
+
+config LUNA_FIX_SAFEST_RUNG
+	bool "Corrective: every boot starts on the ladder's last rung"
+	depends on SPL
+	help
+	  For a unit whose DRAM trains only at the slowest memory clock (the
+	  dram_train row): no boot spends its resets on rungs that fail.
+
+config LUNA_FIX_HALF_RAM
+	bool "Corrective: the lower half of the DRAM accepted on every rung"
+	depends on SPL
+	help
+	  For a unit whose upper DRAM half aliases (the dram_size row).
+
+config LUNA_FIX_RAM_LIMIT
+	int "Corrective: the RAM capped at this many MiB (0: none)"
+	default 0
+	help
+	  For a unit whose DRAM test found a bad address (the dram row): the
+	  value is the summary's, U-Boot and the kernel (mem=) stay below it.
+
 source "board/realtek/luna/Kconfig"
 
 endif

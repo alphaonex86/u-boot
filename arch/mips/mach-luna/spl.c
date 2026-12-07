@@ -87,6 +87,9 @@ static void wdt(u32 word)
 	writel(word, (void __iomem *)LUNA_KSEG1(LUNA_WDT_CTRL));
 }
 
+/* Where every boot starts: the corrective safest_rung skips the rungs this unit fails */
+#define FIRST_RUNG	(IS_ENABLED(CONFIG_LUNA_FIX_SAFEST_RUNG) ? LUNA_LADDER - 1 : 0)
+
 /* A rung: 0 is the stock setting, each next one slower; the CPU never above twice the memory clock minus 25 MHz */
 static void __attribute__((mips16)) rung(u32 r, struct luna_setting *s)
 {
@@ -99,7 +102,7 @@ static void __attribute__((mips16)) rung(u32 r, struct luna_setting *s)
 	s->cpu_mhz = clamp(pll / 25 * 25, 450u, 725u) / B->cpu_div;
 	s->wscan = r >= 1;
 	s->slow_spi = r >= 3;
-	s->half_ok = r == LUNA_LADDER - 1;
+	s->half_ok = r == LUNA_LADDER - 1 || IS_ENABLED(CONFIG_LUNA_FIX_HALF_RAM);
 }
 
 static void apply(u8 ev, u8 r, u8 step, u8 fault, u32 detail)
@@ -108,7 +111,7 @@ static void apply(u8 ev, u8 r, u8 step, u8 fault, u32 detail)
 
 	switch (ev) {
 	case EV_START:
-		if (!r) {
+		if (r == FIRST_RUNG) {
 			memset(REC->tries, 0, sizeof(REC->tries));
 			REC->warn = 0;
 		}
@@ -345,6 +348,8 @@ static void open_record(bool flash_ok)
 		next = REC->setting + 1;
 		break;
 	}
+	if (next < FIRST_RUNG)
+		next = FIRST_RUNG;
 	report();
 	/* Rebuilt from flash but unable to log the next rung: the next reset would rebuild the same, so stop here */
 	if (next >= LUNA_LADDER || (replayed && !log_ok))

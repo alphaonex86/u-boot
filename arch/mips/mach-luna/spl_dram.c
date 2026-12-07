@@ -357,7 +357,10 @@ void luna_run(const struct luna_op *op, const struct luna_setting *s)
 				printf("0x%08x = 0x%08x\n", op->addr + 4 * i, rd(op->addr + 4 * i));
 			break;
 		case LO_CPU_PLL:
-			cpu_pll(s);
+			if (IS_ENABLED(CONFIG_LUNA_FIX_CPU_RESET_CLOCK))
+				puts("CPU PLL kept at its reset clock (corrective)\n");
+			else
+				cpu_pll(s);
 			break;
 		case LO_MEM_PLL:
 			mem_pll(s);
